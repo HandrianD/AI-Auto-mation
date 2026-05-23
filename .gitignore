@@ -1,0 +1,21 @@
+.venv/
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+
+# Heavy Binaries (downloaded automatically by setup script)
+bin/*.exe
+bin/*.zip
+
+# Output directories
+outputs/
+music/
+scratch/
+
+# User specific data
+user_profiles/
+
+# OS generated files
+.DS_Store
+Thumbs.db
