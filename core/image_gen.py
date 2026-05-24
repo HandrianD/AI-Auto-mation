@@ -29,16 +29,19 @@ def init_pipeline():
     if torch.cuda.is_available():
         device = "cuda"
         dtype = torch.float16
+        variant = "fp16"
         logging.info("Initializing Stable Diffusion Pipeline on CUDA GPU (FP16)...")
     else:
         device = "cpu"
         dtype = torch.float32
+        variant = None
         logging.info("CUDA not found. Initializing Stable Diffusion Pipeline on CPU (FP32)...")
         
     try:
         pipe = StableDiffusionPipeline.from_pretrained(
             config.SD_MODEL_ID,
             torch_dtype=dtype,
+            variant=variant,
             safety_checker=None if not config.SD_SAFETY_CHECKER else True,
             requires_safety_checker=config.SD_SAFETY_CHECKER
         )
@@ -172,7 +175,8 @@ def clear_gpu_memory():
 
 if __name__ == "__main__":
     # Quick standalone test
-    test_out = "F:/AI Auto mation/outputs/test_sd.png"
+    import config
+    test_out = str(config.OUTPUTS_DIR / "test_sd.png")
     prompt = "A majestic fantasy castle perched on a vertical cliff edge, epic scale, cinematic lighting, photorealistic, 8k"
     if generate_image(prompt, test_out):
         clear_gpu_memory()

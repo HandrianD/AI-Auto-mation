@@ -51,15 +51,17 @@ def get_system_font(font_size: int = 50) -> ImageFont.FreeTypeFont:
                 continue
     return ImageFont.load_default()
 
-def draw_subtitle_on_frame(np_frame: np.ndarray, text: str, highlight_word: str = "", active_color: str = "#FFE600", font_size: int = 48, aspect_ratio: str = "9:16") -> np.ndarray:
+def draw_subtitle_on_frame(np_frame: np.ndarray, text: str, highlight_word: str = "", active_color: str = "#FFE600", font_size: int = 48, aspect_ratio: str = "9:16", caption_preset: str = "classic") -> np.ndarray:
     """
-    Direct PIL frame renderer. Draws vertical, high-impact outline subtitles.
+    Direct PIL frame renderer. Draws vertical, high-impact outline subtitles with CapCut-style presets.
     Ensures zero dependency on external ImageMagick binaries.
     """
     img = Image.fromarray(np_frame)
     draw = ImageDraw.Draw(img)
     w, h = img.size
     
+    # Scale up font size dynamically for high legibility since we display in short chunks
+    font_size = int(font_size * 1.45)
     font = get_system_font(font_size)
     
     # Clean and split words
@@ -67,21 +69,45 @@ def draw_subtitle_on_frame(np_frame: np.ndarray, text: str, highlight_word: str 
     if not words:
         return np_frame
         
+    # Group words into segments (each segment represents a subtitle chunk shown on screen at one time)
+    max_segment_words = 5
+    segments = []
+    current_seg = []
+    for word in words:
+        current_seg.append(word)
+        if len(current_seg) >= max_segment_words:
+            segments.append(current_seg)
+            current_seg = []
+    if current_seg:
+        segments.append(current_seg)
+
+    # Find the active segment based on highlight_word
+    active_segment_idx = 0
+    if highlight_word:
+        hl_clean = highlight_word.lower().strip(".,!?;:\"'")
+        for idx, seg in enumerate(segments):
+            seg_clean = [w.lower().strip(".,!?;:\"'") for w in seg]
+            if hl_clean in seg_clean:
+                active_segment_idx = idx
+                break
+                
+    active_words = segments[active_segment_idx]
+        
     # Configure subtitle metrics by aspect ratio
     if aspect_ratio == "16:9":
         max_words_per_line = 6
-        y_height_pct = 0.85
+        y_height_pct = 0.80
     elif aspect_ratio == "1:1":
         max_words_per_line = 4
-        y_height_pct = 0.75
+        y_height_pct = 0.70
     else:  # Default / 9:16
         max_words_per_line = 3
-        y_height_pct = 0.70
+        y_height_pct = 0.62  # Position slightly higher, more centered as requested
         
     # Group words into short readable blocks based on aspect ratio
     lines = []
     current_line = []
-    for word in words:
+    for word in active_words:
         current_line.append(word)
         if len(current_line) >= max_words_per_line:
             lines.append(" ".join(current_line))
@@ -89,67 +115,118 @@ def draw_subtitle_on_frame(np_frame: np.ndarray, text: str, highlight_word: str 
     if current_line:
         lines.append(" ".join(current_line))
         
-    full_text = "\n".join(lines)
-    
-    # Calculate text bounding boxes to center text vertically in custom Y height
-    y_start = int(h * y_height_pct)
-    
-    # Compute full block height
+    # Compute full block height and width
     line_spacing = 8
     total_height = 0
     line_dimensions = []
+    max_line_width = 0
+    
+    # Resolve highlight cleaning
+    hl_clean = highlight_word.lower().strip(".,!?;:\"'") if highlight_word else ""
+    
     for line in lines:
-        bbox = draw.textbbox((0, 0), line, font=font)
-        line_w = bbox[2] - bbox[0]
-        line_h = bbox[3] - bbox[1]
+        line_words = line.split()
+        # Measure line width dynamically, accounting for active zoom pop
+        line_w = 0
+        line_h = 0
+        for word in line_words:
+            word_clean = word.lower().strip(".,!?;:\"'")
+            is_active = word_clean == hl_clean
+            f = get_system_font(int(font_size * 1.25)) if (is_active and caption_preset == "pop") else font
+            bbox = draw.textbbox((0, 0), word, font=f)
+            line_w += (bbox[2] - bbox[0])
+            word_h = bbox[3] - bbox[1]
+            if word_h > line_h:
+                line_h = word_h
+                
+        space_bbox = draw.textbbox((0, 0), " ", font=font)
+        space_w = space_bbox[2] - space_bbox[0]
+        line_w += space_w * (len(line_words) - 1)
+        
         line_dimensions.append((line_w, line_h))
         total_height += line_h + line_spacing
+        if line_w > max_line_width:
+            max_line_width = line_w
+            
     total_height -= line_spacing
-    
-    # Start drawing each line
+    y_start = int(h * y_height_pct)
     current_y = y_start - (total_height // 2)
-    for i, line in enumerate(lines):
-        line_w, line_h = line_dimensions[i]
-        x = (w - line_w) // 2
+    
+    # Apply Retro Box Background if selected (Translucent rounded background)
+    if caption_preset == "box":
+        overlay = Image.new("RGBA", img.size, (0, 0, 0, 0))
+        overlay_draw = ImageDraw.Draw(overlay)
+        x1 = (w - max_line_width) // 2 - 24
+        x2 = (w + max_line_width) // 2 + 24
+        y1 = current_y - 20
+        y2 = current_y + total_height + 16
+        overlay_draw.rounded_rectangle([x1, y1, x2, y2], radius=15, fill=(0, 0, 0, 140))
+        img = Image.alpha_composite(img.convert("RGBA"), overlay).convert("RGB")
+        draw = ImageDraw.Draw(img)
         
-        # Split line words to colorize the highlighted word
+    # Start drawing each line
+    for idx, line in enumerate(lines):
+        line_w, line_h = line_dimensions[idx]
+        x = (w - line_w) // 2
         line_words = line.split()
         
-        # Standard thick black outline
         outline_thickness = 4
         outline_color = (0, 0, 0)
         
-        # Simple line drawing with outline first
-        for adj_x in range(-outline_thickness, outline_thickness + 1):
-            for adj_y in range(-outline_thickness, outline_thickness + 1):
-                if adj_x**2 + adj_y**2 <= outline_thickness**2:
-                    draw.text((x + adj_x, current_y + adj_y), line, font=font, fill=outline_color, align="center")
-        
-        # If highlighting is enabled, we draw word by word, highlighting active keywords
-        if highlight_word:
-            cursor_x = x
-            space_bbox = draw.textbbox((0, 0), " ", font=font)
-            space_w = space_bbox[2] - space_bbox[0]
+        # Preset Glow: Draw neon glow outlines behind standard text
+        if caption_preset == "glow":
+            try:
+                rgb_glow = tuple(int(active_color.lstrip('#')[i:i+2], 16) for i in (0, 2, 4))
+            except Exception:
+                rgb_glow = (255, 230, 0) # Fallback yellow glow
+                
+            overlay_glow = Image.new("RGBA", img.size, (0, 0, 0, 0))
+            glow_draw = ImageDraw.Draw(overlay_glow)
             
-            for word in line_words:
-                word_clean = word.lower().strip(".,!?;:\"'")
-                hl_clean = highlight_word.lower().strip(".,!?;:\"'")
+            # Layer glow offsets
+            for thickness in [10, 8, 6]:
+                # Dynamic alpha fading
+                alpha = int(70 / (thickness - 4))
+                glow_color = rgb_glow + (alpha,)
                 
-                is_active = word_clean == hl_clean
-                fill_color = active_color if is_active else (255, 255, 255)
+                # Draw outer glow
+                for adj_x in range(-thickness, thickness + 1):
+                    for adj_y in range(-thickness, thickness + 1):
+                        if adj_x**2 + adj_y**2 <= thickness**2:
+                            glow_draw.text((x + adj_x, current_y + adj_y), line, font=font, fill=glow_color, align="center")
+            img = Image.alpha_composite(img.convert("RGBA"), overlay_glow).convert("RGB")
+            draw = ImageDraw.Draw(img)
+            
+        # Draw words sequentially
+        cursor_x = x
+        space_bbox = draw.textbbox((0, 0), " ", font=font)
+        space_w = space_bbox[2] - space_bbox[0]
+        
+        for word in line_words:
+            word_clean = word.lower().strip(".,!?;:\"'")
+            is_active = word_clean == hl_clean
+            
+            # Active word color and pop calculations
+            if is_active:
+                fill_color = active_color
+                active_font = get_system_font(int(font_size * 1.25)) if caption_preset == "pop" else font
+                y_offset = -6 if caption_preset == "pop" else 0
+            else:
+                fill_color = (255, 255, 255)
+                active_font = font
+                y_offset = 0
                 
-                # Draw the specific word
-                # (We already drew the black outline for the whole sentence, so we just draw the text on top)
-                for adj_x in range(-2, 3):
-                    for adj_y in range(-2, 3):
-                        draw.text((cursor_x + adj_x, current_y + adj_y), word, font=font, fill=(0,0,0))
-                draw.text((cursor_x, current_y), word, font=font, fill=fill_color)
-                
-                word_bbox = draw.textbbox((0, 0), word, font=font)
-                cursor_x += (word_bbox[2] - word_bbox[0]) + space_w
-        else:
-            # Draw standard clean white text
-            draw.text((x, current_y), line, font=font, fill=(255, 255, 255), align="center")
+            # Draw standard black outline
+            for adj_x in range(-outline_thickness, outline_thickness + 1):
+                for adj_y in range(-outline_thickness, outline_thickness + 1):
+                    if adj_x**2 + adj_y**2 <= outline_thickness**2:
+                        draw.text((cursor_x + adj_x, current_y + adj_y + y_offset), word, font=active_font, fill=outline_color)
+                        
+            # Draw primary fill text
+            draw.text((cursor_x, current_y + y_offset), word, font=active_font, fill=fill_color)
+            
+            word_bbox = draw.textbbox((0, 0), word, font=active_font)
+            cursor_x += (word_bbox[2] - word_bbox[0]) + space_w
             
         current_y += line_h + line_spacing
         
@@ -234,8 +311,13 @@ def apply_layered_subject_animation(
     and the isolated subject scales/floating in the foreground cleanly.
     """
     try:
-        # 1. Background layer
-        bg_clip = ImageClip(str(bg_img_path)).set_duration(duration)
+        # 1. Background layer (apply cinematic blur to hide the duplicate 'ghost' subject)
+        from PIL import ImageFilter
+        bg_pil = Image.open(str(bg_img_path)).convert("RGB")
+        bg_blurred = bg_pil.filter(ImageFilter.GaussianBlur(radius=20))
+        bg_np = np.array(bg_blurred)
+        
+        bg_clip = ImageClip(bg_np).set_duration(duration)
         bg_clip = bg_clip.resize(newsize=(canvas_width, canvas_height))
         # Slow organic zoom on the background
         bg_clip = apply_ken_burns(bg_clip, duration, "Zoom In")
@@ -245,7 +327,7 @@ def apply_layered_subject_animation(
         subject_np = np.array(subject_pil)
         
         # preserves alpha transparency natively in MoviePy
-        subject_clip = ImageClip(subject_np, ismask=False, has_mask=True).set_duration(duration)
+        subject_clip = ImageClip(subject_np, ismask=False).set_duration(duration)
         subject_clip = subject_clip.resize(newsize=(canvas_width, canvas_height))
         
         # Apply specialized motion presets
@@ -287,7 +369,8 @@ def compile_video(
     subject_animation: str = "None",
     enable_3d_parallax: bool = False,
     animation_speed: float = 1.0,
-    parallax_intensity: float = 0.8
+    parallax_intensity: float = 0.8,
+    caption_preset: str = "classic"
 ) -> bool:
     """
     Fuses images, speech clips, dynamic transitions, ducked music, and subtitles 
@@ -399,7 +482,8 @@ def compile_video(
                         highlight_word=active_word, 
                         active_color=highlight_color,
                         font_size=font_size,
-                        aspect_ratio=aspect_ratio
+                        aspect_ratio=aspect_ratio,
+                        caption_preset=caption_preset
                     )
                 return frame_filter
             
@@ -448,7 +532,7 @@ def compile_video(
             audio_codec="aac",
             threads=16, # Maximizes Ryzen 5 3700x performance
             preset="ultrafast", # Renders short vertical content in seconds
-            logger=None # Suppress internal verbose outputs
+            logger='bar' # Show standard progress bar in console so they know it isn't stuck
         )
         
         # Explicitly close all audio and video file handles to free system memory

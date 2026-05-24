@@ -33,7 +33,7 @@ document.addEventListener("DOMContentLoaded", () => {
     const removeUploadBtn = document.getElementById("remove-upload-btn");
     const uploadedProductPath = document.getElementById("uploaded-product-path");
     const dropzoneText = document.getElementById("dropzone-text");
-    const dropzoneIcon = document.querySelector(".dropzone-icon");
+    const dropzoneIcon = uploadDropzone.querySelector(".dropzone-icon");
     
     // Video Player & Metadata
     const videoContainer = document.querySelector(".video-container");
@@ -109,13 +109,15 @@ document.addEventListener("DOMContentLoaded", () => {
     window.switchWorkspace = function(mode) {
         const workspaceModeInput = document.getElementById("workspace-mode");
         const btnStory = document.getElementById("workspace-story");
+        const btnDoc = document.getElementById("workspace-doc");
         const btnPromo = document.getElementById("workspace-promo");
         const btnClipper = document.getElementById("workspace-clipper");
         const storyFields = document.getElementById("story-mode-fields");
+        const docFields = document.getElementById("doc-mode-fields");
         const promoFields = document.getElementById("promo-mode-fields");
         const clipperFields = document.getElementById("clipper-mode-fields");
 
-        // Sections only relevant for Story/Promo generation (not Clipper)
+        // Sections only relevant for Story/Promo/Doc generation (not Clipper)
         const storyOnlySections = [
             document.getElementById("motion-section"),
             document.getElementById("parallax-section"),
@@ -127,9 +129,11 @@ document.addEventListener("DOMContentLoaded", () => {
         workspaceModeInput.value = mode;
         if (mode === "story") {
             btnStory.classList.add("active");
+            btnDoc.classList.remove("active");
             btnPromo.classList.remove("active");
             btnClipper.classList.remove("active");
             storyFields.style.display = "block";
+            docFields.style.display = "none";
             promoFields.style.display = "none";
             clipperFields.style.display = "none";
             storyOnlySections.forEach(el => { if (el) el.style.display = ""; });
@@ -139,11 +143,31 @@ document.addEventListener("DOMContentLoaded", () => {
             document.getElementById("product-name").removeAttribute("required");
             document.getElementById("promo-prompt").removeAttribute("required");
             document.getElementById("clipper-url").removeAttribute("required");
+            document.getElementById("uploaded-doc-path").removeAttribute("required");
+        } else if (mode === "doc") {
+            btnStory.classList.remove("active");
+            btnDoc.classList.add("active");
+            btnPromo.classList.remove("active");
+            btnClipper.classList.remove("active");
+            storyFields.style.display = "none";
+            docFields.style.display = "block";
+            promoFields.style.display = "none";
+            clipperFields.style.display = "none";
+            storyOnlySections.forEach(el => { if (el) el.style.display = ""; });
+            generateBtn.querySelector(".button-content").textContent = "Compile Video Short";
+
+            document.getElementById("prompt").removeAttribute("required");
+            document.getElementById("product-name").removeAttribute("required");
+            document.getElementById("promo-prompt").removeAttribute("required");
+            document.getElementById("clipper-url").removeAttribute("required");
+            document.getElementById("uploaded-doc-path").setAttribute("required", "required");
         } else if (mode === "promo") {
             btnStory.classList.remove("active");
+            btnDoc.classList.remove("active");
             btnPromo.classList.add("active");
             btnClipper.classList.remove("active");
             storyFields.style.display = "none";
+            docFields.style.display = "none";
             promoFields.style.display = "block";
             clipperFields.style.display = "none";
             storyOnlySections.forEach(el => { if (el) el.style.display = ""; });
@@ -153,12 +177,15 @@ document.addEventListener("DOMContentLoaded", () => {
             document.getElementById("product-name").setAttribute("required", "required");
             document.getElementById("promo-prompt").setAttribute("required", "required");
             document.getElementById("clipper-url").removeAttribute("required");
+            document.getElementById("uploaded-doc-path").removeAttribute("required");
         } else {
-            // Clipper mode — hide all story-only controls
+            // Clipper mode
             btnStory.classList.remove("active");
+            btnDoc.classList.remove("active");
             btnPromo.classList.remove("active");
             btnClipper.classList.add("active");
             storyFields.style.display = "none";
+            docFields.style.display = "none";
             promoFields.style.display = "none";
             clipperFields.style.display = "block";
             storyOnlySections.forEach(el => { if (el) el.style.display = "none"; });
@@ -168,6 +195,7 @@ document.addEventListener("DOMContentLoaded", () => {
             document.getElementById("product-name").removeAttribute("required");
             document.getElementById("promo-prompt").removeAttribute("required");
             document.getElementById("clipper-url").setAttribute("required", "required");
+            document.getElementById("uploaded-doc-path").removeAttribute("required");
         }
     };
 
@@ -307,6 +335,88 @@ document.addEventListener("DOMContentLoaded", () => {
         dropzoneText.style.display = "block";
         dropzoneIcon.style.display = "block";
         dropzoneText.textContent = "Drag & drop photo or click to browse";
+    });
+
+    // 5b. Document Drag & Drop File Upload Handler
+    const docUploadDropzone = document.getElementById("doc-upload-dropzone");
+    const docFileInput = document.getElementById("doc-file-input");
+    const docUploadPreview = document.getElementById("doc-upload-preview");
+    const docPreviewName = document.getElementById("doc-preview-name");
+    const removeDocUploadBtn = document.getElementById("remove-doc-upload-btn");
+    const uploadedDocPath = document.getElementById("uploaded-doc-path");
+    const docDropzoneText = document.getElementById("doc-dropzone-text");
+    const docDropzoneIcon = docUploadDropzone.querySelector(".dropzone-icon");
+
+    docUploadDropzone.addEventListener("click", (e) => {
+        if (e.target === docFileInput) return;
+        if (e.target !== removeDocUploadBtn && !removeDocUploadBtn.contains(e.target)) {
+            docFileInput.click();
+        }
+    });
+
+    docFileInput.addEventListener("change", (e) => {
+        if (e.target.files.length > 0) {
+            handleDocUpload(e.target.files[0]);
+        }
+    });
+
+    docUploadDropzone.addEventListener("dragover", (e) => {
+        e.preventDefault();
+        docUploadDropzone.classList.add("dragover");
+    });
+
+    docUploadDropzone.addEventListener("dragleave", () => {
+        docUploadDropzone.classList.remove("dragover");
+    });
+
+    docUploadDropzone.addEventListener("drop", (e) => {
+        e.preventDefault();
+        docUploadDropzone.classList.remove("dragover");
+        if (e.dataTransfer.files.length > 0) {
+            handleDocUpload(e.dataTransfer.files[0]);
+        }
+    });
+
+    async function handleDocUpload(file) {
+        const formData = new FormData();
+        formData.append("file", file);
+        
+        docDropzoneText.textContent = "Uploading document to studio...";
+        
+        try {
+            const res = await fetch("/api/upload-doc", {
+                method: "POST",
+                body: formData
+            });
+            
+            if (!res.ok) throw new Error("Upload failed.");
+            const data = await res.json();
+            
+            uploadedDocPath.value = data.filepath;
+            
+            // Show preview
+            docPreviewName.textContent = file.name;
+            docDropzoneText.style.display = "none";
+            docDropzoneIcon.style.display = "none";
+            docUploadPreview.style.display = "flex";
+            
+            addLogLine(`Uploaded script document successfully: ${file.name}`, "success");
+        } catch (err) {
+            console.error(err);
+            docDropzoneText.textContent = "Upload failed! Try again.";
+            addLogLine(`❌ Document upload failed: ${err.message}`, "error");
+        }
+    }
+
+    removeDocUploadBtn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        docFileInput.value = "";
+        uploadedDocPath.value = "";
+        docPreviewName.textContent = "";
+        docUploadPreview.style.display = "none";
+        docDropzoneText.style.display = "block";
+        docDropzoneIcon.style.display = "block";
+        docDropzoneText.textContent = "Drag & drop document (.txt or .pdf) or click to browse";
     });
 
     // 5. Fetch available local background music tracks
@@ -475,13 +585,20 @@ document.addEventListener("DOMContentLoaded", () => {
             return;
         }
 
-        const prompt = mode === "promo" 
-            ? document.getElementById("promo-prompt").value 
-            : document.getElementById("prompt").value;
+        let prompt = "";
+        let selectedNiche = document.getElementById("niche").value;
+        if (mode === "doc") {
+            prompt = "Summarize document contents";
+            selectedNiche = document.getElementById("doc-niche").value;
+        } else if (mode === "promo") {
+            prompt = document.getElementById("promo-prompt").value;
+        } else {
+            prompt = document.getElementById("prompt").value;
+        }
             
         const payload = {
             prompt: prompt,
-            niche: document.getElementById("niche").value,
+            niche: selectedNiche,
             voice: document.getElementById("voice").value,
             speed: parseFloat(speedInput.value),
             motion_style: document.getElementById("motion-style").value,
@@ -497,7 +614,9 @@ document.addEventListener("DOMContentLoaded", () => {
             enable_3d_parallax: enable3dParallaxSelect.value === "true",
             animation_speed: parseFloat(animationSpeedInput.value),
             parallax_intensity: parseFloat(parallaxIntensityInput.value),
-            auto_upload: document.getElementById("auto-upload")?.checked || false
+            auto_upload: document.getElementById("auto-upload")?.checked || false,
+            caption_preset: document.getElementById("caption-preset")?.value || "classic",
+            document_path: document.getElementById("uploaded-doc-path")?.value || null
         };
 
         try {
@@ -568,10 +687,14 @@ document.addEventListener("DOMContentLoaded", () => {
         if (mode === "promo") {
             titleIdea = `🔥 Introducing ${productName}! #shorts #promo`;
             descIdea = `Check out the incredible new ${productName}! 🛍️✨\n\n${rawIdea}\n\n#productpromotion #localAI #marketing #commercial #shorts`;
+        } else if (mode === "doc") {
+            const docName = document.getElementById("doc-preview-name").textContent;
+            titleIdea = `💡 Summarizing ${docName.replace(/\.[^/.]+$/, "")} #shorts`;
+            descIdea = `Here is a quick look and summary of the key facts from ${docName}! 🤯\n\n#doc2video #summarizer #localAI #shorts #viral #fyp`;
         } else {
             const selectedNiche = document.getElementById("niche").value;
             titleIdea = `${selectedNiche === 'Spooky Facts' ? '😱 Creepy Fact: ' : '💡 Did You Know? '} ${rawIdea.split(" ").slice(0, 4).join(" ")}... #shorts`;
-            descIdea = `This will blow your mind! 🤯 Here is a quick look at ${rawIdea}.\n\n#localAI #${selectedNiche.replace(" ", "")} #shorts #viral #fyp #animation #kokorotts`;
+            descIdea = `This will blow your mind! 🤯 Here is a quick look at {rawIdea}.\n\n#localAI #${selectedNiche.replace(" ", "")} #shorts #viral #fyp #animation #kokorotts`;
         }
         
         metaTitle.value = titleIdea;

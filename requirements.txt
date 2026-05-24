@@ -12,7 +12,7 @@ scipy>=1.10.0
 pyttsx3>=2.90  # Offline local fallback speech engine
 
 # Image Generation (Stable Diffusion) & Neural Net Processing
-torch>=2.0.0
+torch>=2.0.0,<2.6.0
 transformers>=4.30.0
 diffusers>=0.18.0
 accelerate>=0.20.0  # Safe weight offloading & low-VRAM optimizations
@@ -27,9 +27,10 @@ playwright>=1.35.0
 # L.A.V.A. Pro Upgrades
 edge-tts>=6.1.0          # Natural online Indonesian voice synthesis
 rembg>=2.0.50            # Local background removal
-onnxruntime>=1.14.0      # CPU backend for rembg
-torchvision              # Required by transformers CLIP processor
+onnxruntime-gpu>=1.14.0      # GPU backend for rembg
+torchvision>=0.15.0,<0.21.0              # Required by transformers CLIP processor
 opencv-python-headless>=4.8.0  # Computer vision (Canny maps)
 yt-dlp>=2023.11.16             # Clipper Mode: Download YouTube videos & subs
 webvtt-py>=0.4.6               # Clipper Mode: Parse YouTube subtitles
 curl-cffi>=0.5.9               # Clipper Mode: Fix HTTP 429 Impersonation
+pypdf>=3.0.0                  # Doc-to-Video: Offline PDF script extractor

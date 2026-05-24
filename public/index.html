@@ -39,6 +39,7 @@
                 <div class="workspace-toggle-wrapper">
                     <div class="workspace-toggle">
                         <button type="button" class="workspace-btn active" id="workspace-story" onclick="switchWorkspace('story')">🎬 Story Video</button>
+                        <button type="button" class="workspace-btn" id="workspace-doc" onclick="switchWorkspace('doc')">📄 Doc-to-Video</button>
                         <button type="button" class="workspace-btn" id="workspace-promo" onclick="switchWorkspace('promo')">🛍️ Product Promo</button>
                         <button type="button" class="workspace-btn" id="workspace-clipper" onclick="switchWorkspace('clipper')">✂️ Auto Clipper</button>
                     </div>
@@ -79,6 +80,37 @@
                                 <option value="Spooky Facts">Spooky Facts</option>
                                 <option value="Fun Facts" selected>Fun Facts</option>
                                 <option value="Reddit Stories">Reddit Stories</option>
+                                <option value="Marine Biology">Marine Biology</option>
+                            </select>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Doc-to-Video Fields (Hidden by Default) -->
+                <div id="doc-mode-fields" style="display: none;">
+                    <div class="form-group">
+                        <label>Document Upload (TXT or PDF)</label>
+                        <div class="upload-dropzone" id="doc-upload-dropzone">
+                            <div class="dropzone-icon">📥</div>
+                            <p class="dropzone-text" id="doc-dropzone-text">Drag & drop document (.txt or .pdf) or click to browse</p>
+                            <input type="file" id="doc-file-input" accept=".txt,.pdf" style="display: none;">
+                            <div id="doc-upload-preview" class="upload-preview" style="display: none;">
+                                <div class="dropzone-icon">📄</div>
+                                <span id="doc-preview-name" style="color: #FFE600; font-weight: bold; margin: 0.5rem 0;">document.pdf</span>
+                                <button type="button" id="remove-doc-upload-btn" class="remove-btn">Remove Document</button>
+                            </div>
+                            <input type="hidden" id="uploaded-doc-path" value="">
+                        </div>
+                    </div>
+                    <div class="form-row">
+                        <div class="form-group full-width">
+                            <label for="doc-niche">Viral Niche Niche</label>
+                            <select id="doc-niche">
+                                <option value="Motivational">Motivational</option>
+                                <option value="Spooky Facts">Spooky Facts</option>
+                                <option value="Fun Facts" selected>Fun Facts</option>
+                                <option value="Reddit Stories">Reddit Stories</option>
+                                <option value="Marine Biology">Marine Biology</option>
                             </select>
                         </div>
                     </div>
@@ -230,6 +262,18 @@
                         </div>
                     </div>
                     <div class="form-group half-width">
+                        <label for="caption-preset">Caption Style Preset</label>
+                        <select id="caption-preset">
+                            <option value="classic" selected>Classic Outline</option>
+                            <option value="pop">🔥 CapCut Pop (Dynamic Zoom)</option>
+                            <option value="glow">✨ Neon Glow Outline</option>
+                            <option value="box">🖤 Retro Box Background</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div class="form-row">
+                    <div class="form-group full-width">
                         <label for="font-size">Subtitle Font Size</label>
                         <div class="slider-container">
                             <input type="range" id="font-size" min="30" max="70" step="2" value="50">

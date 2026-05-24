@@ -70,8 +70,9 @@ def get_depth_map(image_path: str, output_path: str = None) -> np.ndarray:
 
 if __name__ == "__main__":
     # Standalone test
-    test_img = "F:/AI Auto mation/outputs/test_sd.png"
-    test_out = "F:/AI Auto mation/outputs/test_depth.png"
+    import config
+    test_img = str(config.OUTPUTS_DIR / "test_sd.png")
+    test_out = str(config.OUTPUTS_DIR / "test_depth.png")
     if Path(test_img).exists():
         get_depth_map(test_img, test_out)
     else:

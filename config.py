@@ -1,20 +1,23 @@
 import os
 from pathlib import Path
 
-# Enable high-performance Hugging Face transfer using Xet
-os.environ["HF_XET_HIGH_PERFORMANCE"] = "1"
+# Xet transfer can cause cache misses/repeated downloads on Windows.
+# We disable it here so Hugging Face uses its standard local cache properly.
+os.environ.pop("HF_XET_HIGH_PERFORMANCE", None)
+os.environ["HF_HUB_DISABLE_SYMLINKS_WARNING"] = "1"
 
-# Base workspace directory
-BASE_DIR = Path("F:/AI Auto mation")
+# Base workspace directory (dynamically detected)
+BASE_DIR = Path(__file__).resolve().parent
 
 # Core directory structure
 CORE_DIR = BASE_DIR / "core"
 PUBLIC_DIR = BASE_DIR / "public"
 MUSIC_DIR = BASE_DIR / "music"
 OUTPUTS_DIR = BASE_DIR / "outputs"
+DOCS_DIR = BASE_DIR / "documents"
 
 # Ensure all structural folders exist
-for folder in [CORE_DIR, PUBLIC_DIR, MUSIC_DIR, OUTPUTS_DIR]:
+for folder in [CORE_DIR, PUBLIC_DIR, MUSIC_DIR, OUTPUTS_DIR, DOCS_DIR]:
     folder.mkdir(parents=True, exist_ok=True)
 
 # LLM / Ollama Configuration
@@ -75,5 +78,13 @@ NICHE_TEMPLATES = {
         "Format the output strictly as a JSON object containing a 'scenes' array. Each element must contain: "
         "1. 'narration': The narrator's first-person storytelling sentence (max 15 words). "
         "2. 'visual_prompt': A clean, expressive, modern digital art style image prompt that depicts the situation visually, specifying dramatic character expressions, emotional cinematic lighting, soft shadows, and clean digital illustration textures."
+    ),
+    "Marine Biology": (
+        "You are an expert YouTube Shorts scriptwriter specializing in marine biology and viral storytelling. Your tone is energetic, fast-paced, and engaging. "
+        "Create a script with 3 to 5 scenes about deep sea secrets, amazing ocean creatures, or viral marine biology events. "
+        "Keep each scene's narration punchy, educational, and exciting (max 15 words per scene). "
+        "Format the output strictly as a JSON object containing a 'scenes' array. Each element must contain: "
+        "1. 'narration': The exciting marine biology narration sentence. "
+        "2. 'visual_prompt': A breathtaking, highly detailed underwater image generation prompt for Stable Diffusion, specifying deep ocean backlighting, crystal-clear water with rays of sunlight filtering through, beautiful marine life in focus, vibrant aquatic colors, cinematic composition, photorealistic, 8k."
     )
 }

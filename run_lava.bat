@@ -1,5 +1,5 @@
 @echo off
-title L.A.V.A. Server Setup & Launcher
+title L.A.V.A. Server Setup ^& Launcher
 color 0B
 echo =====================================================================
 echo           L.A.V.A. - Local AI Video Automation Suite
@@ -39,6 +39,27 @@ call .venv\Scripts\activate.bat
 :: Install python requirements
 echo [3/4] Checking and installing Python dependencies (this might take a few minutes on first run)...
 python -m pip install --upgrade pip
+
+:: Only install Torch with CUDA if not already present or if CUDA is not available in current install
+python -c "import torch; assert torch.cuda.is_available()" >nul 2>&1
+if %errorlevel% neq 0 (
+    echo PyTorch with CUDA not detected or needs reinstall. Installing...
+    pip uninstall -y torch torchvision
+    pip install torch torchvision --index-url https://download.pytorch.org/whl/cu121
+) else (
+    echo PyTorch with CUDA is already installed. Skipping reinstall!
+)
+
+:: Prevent onnxruntime conflicts (onnxruntime-gpu is needed, standard onnxruntime causes issues)
+python -c "import onnxruntime; import os; assert 'gpu' in onnxruntime.get_device().lower()" >nul 2>&1
+if %errorlevel% neq 0 (
+    pip show onnxruntime >nul 2>&1
+    if %errorlevel% == 0 (
+        echo Uninstalling CPU-only onnxruntime to prevent conflicts...
+        pip uninstall -y onnxruntime
+    )
+)
+
 pip install -r requirements.txt
 if %errorlevel% neq 0 (
     color 0C

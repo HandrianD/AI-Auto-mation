@@ -6,8 +6,12 @@ from typing import Dict, Any
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s - %(levelname)s - %(message)s")
 
+# Add project root to sys.path to allow importing config
+sys.path.append(str(Path(__file__).resolve().parent.parent))
+import config
+
 # Ensure Playwright profiles directory exists
-PROFILES_DIR = Path("F:/AI Auto mation/user_profiles")
+PROFILES_DIR = config.BASE_DIR / "user_profiles"
 PROFILES_DIR.mkdir(parents=True, exist_ok=True)
 
 def save_cookies_in_netscape_format(cookies, file_path):

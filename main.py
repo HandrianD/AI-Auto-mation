@@ -23,8 +23,8 @@ logging.basicConfig(level=logging.INFO, format="%(asctime)s - %(levelname)s - %(
 app = FastAPI(title="Local AI Short Video Automation Suite")
 
 # Ensure sub-directories are mapped and exist
-Path("F:/AI Auto mation/music").mkdir(parents=True, exist_ok=True)
-Path("F:/AI Auto mation/outputs").mkdir(parents=True, exist_ok=True)
+config.MUSIC_DIR.mkdir(parents=True, exist_ok=True)
+config.OUTPUTS_DIR.mkdir(parents=True, exist_ok=True)
 
 # Global logging queue for SSE stream
 log_queue = asyncio.Queue()
@@ -55,6 +55,8 @@ class VideoRequest(BaseModel):
     animation_speed: float = 1.0
     parallax_intensity: float = 0.8
     auto_upload: bool = False
+    caption_preset: str = "classic"
+    document_path: Optional[str] = None
 
 class ClipAnalyzeRequest(BaseModel):
     url: str
@@ -122,7 +124,7 @@ async def stream_logs():
 @app.get("/api/music")
 async def list_music():
     """Lists all available .mp3 background tracks in the music/ folder."""
-    music_path = Path("F:/AI Auto mation/music")
+    music_path = config.MUSIC_DIR
     files = [f.name for f in music_path.glob("*.mp3")]
     return {"music_tracks": files}
 
@@ -130,7 +132,7 @@ async def list_music():
 @app.get("/api/videos")
 async def list_videos():
     """Lists all successfully rendered vertical short videos in outputs/."""
-    outputs_path = Path("F:/AI Auto mation/outputs")
+    outputs_path = config.OUTPUTS_DIR
     files = [f.name for f in outputs_path.glob("*.mp4")]
     return {"videos": sorted(files, reverse=True)}
 
@@ -138,7 +140,7 @@ async def list_videos():
 @app.get("/video/{filename}")
 async def get_video_file(filename: str):
     """Exposes static mp4 files to the html video component securely."""
-    file_path = Path("F:/AI Auto mation/outputs") / filename
+    file_path = config.OUTPUTS_DIR / filename
     if not file_path.exists():
         raise HTTPException(status_code=404, detail="Short video not found on disk.")
     return FileResponse(str(file_path))
@@ -165,6 +167,29 @@ async def upload_product(file: UploadFile = File(...)):
     except Exception as e:
         logging.error(f"Failed to save uploaded product image: {e}")
         raise HTTPException(status_code=500, detail=f"Failed to upload product image: {str(e)}")
+
+# Document Upload Endpoint
+@app.post("/api/upload-doc")
+async def upload_document(file: UploadFile = File(...)):
+    """
+    Saves the uploaded PDF or TXT document to the config.DOCS_DIR folder and returns its path.
+    """
+    upload_dir = config.DOCS_DIR
+    upload_dir.mkdir(parents=True, exist_ok=True)
+    
+    import time
+    safe_filename = f"doc_{int(time.time())}_{file.filename.replace(' ', '_')}"
+    file_path = upload_dir / safe_filename
+    
+    try:
+        content = await file.read()
+        with open(file_path, "wb") as f:
+            f.write(content)
+        logging.info(f"Uploaded document saved to: {file_path}")
+        return {"filepath": str(file_path), "filename": safe_filename}
+    except Exception as e:
+        logging.error(f"Failed to save uploaded document: {e}")
+        raise HTTPException(status_code=500, detail=f"Failed to upload document: {str(e)}")
 
 # Core Trigger Endpoint
 @app.post("/api/generate")
@@ -194,21 +219,57 @@ async def run_pipeline(req: VideoRequest):
     
     try:
         # Step 1: LLM Scripting
-        await emit_log("Phase 1: Querying local LLM (Ollama) for structured short script...")
         loop = asyncio.get_running_loop()
         
-        # Structure the script prompt dynamically based on mode
-        idea_prompt = req.prompt
-        selected_niche = req.niche
-        if req.mode == "promo":
-            selected_niche = "Product Promo"
-            if req.product_name:
-                idea_prompt = f"Product: {req.product_name}. Instruction/Niche Details: {req.prompt}"
+        script = None
+        if req.mode == "doc" and req.document_path:
+            await emit_log(f"Phase 1: Digesting uploaded document from path: {req.document_path}...")
+            doc_path = Path(req.document_path)
+            doc_text = ""
+            try:
+                if doc_path.suffix.lower() == ".txt":
+                    with open(doc_path, "r", encoding="utf-8", errors="ignore") as f:
+                        doc_text = f.read()
+                elif doc_path.suffix.lower() == ".pdf":
+                    import pypdf
+                    reader = pypdf.PdfReader(str(doc_path))
+                    text_parts = []
+                    for page in reader.pages:
+                        t = page.extract_text()
+                        if t:
+                            text_parts.append(t)
+                    doc_text = "\n".join(text_parts)
+                else:
+                    raise ValueError(f"Unsupported document format: {doc_path.suffix}")
+                    
+                if not doc_text.strip():
+                    raise ValueError("Document appears to be empty or unreadable.")
+            except Exception as e:
+                await emit_log(f"Error reading document: {e}. Falling back to standard prompt script.")
+                doc_text = ""
                 
-        script = await loop.run_in_executor(
-            None, 
-            lambda: generate_script(idea_prompt, selected_niche, subject_animation=req.subject_animation)
-        )
+            if doc_text:
+                await emit_log("Document parsed successfully! Summarizing and compiling script with Ollama...")
+                from core.script_gen import generate_script_from_doc
+                script = await loop.run_in_executor(
+                    None,
+                    lambda: generate_script_from_doc(doc_text, req.niche, subject_animation=req.subject_animation)
+                )
+                
+        if script is None:
+            await emit_log("Phase 1: Querying local LLM (Ollama) for structured short script...")
+            # Structure the script prompt dynamically based on mode
+            idea_prompt = req.prompt
+            selected_niche = req.niche
+            if req.mode == "promo":
+                selected_niche = "Product Promo"
+                if req.product_name:
+                    idea_prompt = f"Product: {req.product_name}. Instruction/Niche Details: {req.prompt}"
+                    
+            script = await loop.run_in_executor(
+                None, 
+                lambda: generate_script(idea_prompt, selected_niche, subject_animation=req.subject_animation)
+            )
         
         await emit_log(f"Script compiled! Scenes generated: {len(script.get('scenes', []))}")
         await emit_log(json.dumps(script, indent=2))
@@ -251,6 +312,10 @@ async def run_pipeline(req: VideoRequest):
             for idx, scene in enumerate(scenes):
                 scene_idx = idx + 1
                 visual_prompt = scene.get("visual_prompt", "")
+                if isinstance(visual_prompt, dict):
+                    visual_prompt = ", ".join(str(v) for v in visual_prompt.values())
+                elif not isinstance(visual_prompt, str):
+                    visual_prompt = str(visual_prompt)
                 img_out = str(img_dir / f"scene_{scene_idx}.png")
                 
                 await emit_log(f"ControlNet Gen [Scene {scene_idx}/{len(scenes)}]: '{visual_prompt[:45]}...'")
@@ -279,6 +344,10 @@ async def run_pipeline(req: VideoRequest):
             for idx, scene in enumerate(scenes):
                 scene_idx = idx + 1
                 visual_prompt = scene.get("visual_prompt", "")
+                if isinstance(visual_prompt, dict):
+                    visual_prompt = ", ".join(str(v) for v in visual_prompt.values())
+                elif not isinstance(visual_prompt, str):
+                    visual_prompt = str(visual_prompt)
                 img_out = str(img_dir / f"scene_{scene_idx}.png")
                 
                 await emit_log(f"Visual Gen [Scene {scene_idx}/{len(scenes)}]: '{visual_prompt[:45]}...'")
@@ -324,7 +393,7 @@ async def run_pipeline(req: VideoRequest):
             bg_music_full_path, req.ducking_db, req.motion_style, 
             req.highlight_color, req.font_size, req.aspect_ratio,
             req.subject_animation, req.enable_3d_parallax, req.animation_speed,
-            req.parallax_intensity
+            req.parallax_intensity, req.caption_preset
         )
         
         if success:
