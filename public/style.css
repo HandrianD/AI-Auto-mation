@@ -767,3 +767,36 @@ video {
 .full-width {
     width: 100%;
 }
+
+/* ==========================================
+   L.A.V.A. Pro - Doc-to-Video Workspace Dropzone
+   ========================================== */
+#doc-upload-dropzone {
+    background: rgba(255, 255, 255, 0.01);
+    border: 2px dashed rgba(6, 182, 212, 0.25);
+    margin-top: 0.25rem;
+    transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+#doc-upload-dropzone:hover, #doc-upload-dropzone.dragover {
+    border-color: hsl(190, 95%, 50%);
+    background: rgba(6, 182, 212, 0.04);
+    box-shadow: 0 0 20px hsla(190, 95%, 50%, 0.15);
+}
+
+#doc-upload-dropzone:hover .dropzone-icon {
+    color: hsl(190, 95%, 50%);
+    transform: translateY(-4px) scale(1.05);
+}
+
+#doc-preview-name {
+    font-family: 'Fira Code', monospace;
+    font-size: 0.9rem;
+    letter-spacing: -0.5px;
+    background: linear-gradient(135deg, #FFE600 0%, #FFA500 100%);
+    -webkit-background-clip: text;
+    background-clip: text;
+    -webkit-text-fill-color: transparent;
+    text-shadow: 0 0 10px rgba(255, 230, 0, 0.25);
+}
+

@@ -93,7 +93,8 @@ def fetch_video_metadata(url: str) -> dict:
         })
         
         # Load Netscape cookies file into curl_cffi session to bypass IP blocks under logged-in sessions
-        cookies_txt_path = Path("F:/AI Auto mation/user_profiles/youtube_cookies.txt")
+        import config
+        cookies_txt_path = config.BASE_DIR / "user_profiles/youtube_cookies.txt"
         if cookies_txt_path.exists():
             try:
                 with open(cookies_txt_path, "r", encoding="utf-8") as f:
@@ -139,8 +140,9 @@ def fetch_video_metadata(url: str) -> dict:
     except Exception as api_err:
         logging.warning(f"YouTubeTranscriptApi failed (falling back to yt-dlp): {api_err}")
         # Fallback: Download subtitles using yt-dlp
-        cookies_txt_path = Path("F:/AI Auto mation/user_profiles/youtube_cookies.txt")
-        profile_path = Path("F:/AI Auto mation/user_profiles/youtube")
+        import config
+        cookies_txt_path = config.BASE_DIR / "user_profiles/youtube_cookies.txt"
+        profile_path = config.BASE_DIR / "user_profiles/youtube"
         
         ydl_opts = {
             'skip_download': True,

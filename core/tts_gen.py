@@ -194,5 +194,6 @@ def create_dummy_audio(output_path: str, duration: float = 3.0) -> bool:
 
 if __name__ == "__main__":
     # Test TTS run
-    test_path = str(Path("F:/AI Auto mation/outputs/test_voice.wav"))
+    import config
+    test_path = str(config.OUTPUTS_DIR / "test_voice.wav")
     generate_speech("Hello! This is a test of your fully local audio voiceover pipeline.", test_path)

@@ -13,7 +13,8 @@ sys.path.append(str(Path(__file__).resolve().parent.parent))
 # Set up clean terminal styling
 logging.basicConfig(level=logging.INFO, format="%(asctime)s - %(levelname)s - %(message)s")
 
-BASE_DIR = Path("F:/AI Auto mation")
+import config
+BASE_DIR = config.BASE_DIR
 OLLAMA_HOST = "http://localhost:11434"
 DEFAULT_MODEL = "llama3:8b"
 
@@ -230,22 +231,26 @@ def check_and_download_stable_diffusion() -> bool:
     model_id = config.SD_MODEL_ID
     print(f"[*] Checking local cache for '{model_id}'...")
     
-    # Ensure high-performance HF transfer is active for high-speed download
-    os.environ["HF_XET_HIGH_PERFORMANCE"] = "1"
+    dtype = torch.float16 if torch.cuda.is_available() else torch.float32
+    variant = "fp16" if torch.cuda.is_available() else None
     
     try:
-        from huggingface_hub import scan_cache_dir
-        cache_info = scan_cache_dir()
-        cached_repos = [repo.repo_id for repo in cache_info.repos]
-        
-        is_cached = any(model_id in repo or "stable-diffusion-v1-5" in repo for repo in cached_repos)
-        
-        if is_cached:
-            print(f"[+] Stable Diffusion 1.5 weights are already cached and 100% ready!")
-            print("="*70 + "\n")
-            return True
+        from diffusers import StableDiffusionPipeline
+        # Try loading with local_files_only to verify cache robustly
+        StableDiffusionPipeline.from_pretrained(
+            model_id,
+            torch_dtype=dtype,
+            variant=variant,
+            safety_checker=None,
+            requires_safety_checker=False,
+            low_cpu_mem_usage=True,
+            local_files_only=True
+        )
+        print(f"[+] Stable Diffusion 1.5 weights are already cached and 100% ready!")
+        print("="*70 + "\n")
+        return True
     except Exception:
-        # Fallback if cache scanning fails/not fully populated
+        # Not cached or cache corrupted, needs online check/download
         pass
         
     print(f"[!] Stable Diffusion weights are missing from your local cache.")
@@ -258,10 +263,12 @@ def check_and_download_stable_diffusion() -> bool:
         # Download blockingly to cache the weights
         StableDiffusionPipeline.from_pretrained(
             model_id,
-            torch_dtype=torch.float32,
+            torch_dtype=dtype,
+            variant=variant,
             safety_checker=None,
             requires_safety_checker=False,
-            low_cpu_mem_usage=True
+            low_cpu_mem_usage=True,
+            local_files_only=False
         )
         print(f"\n[+] Successfully downloaded and cached Stable Diffusion 1.5!")
         print("="*70 + "\n")
@@ -284,14 +291,23 @@ def check_and_download_controlnet() -> bool:
     model_id = "lllyasviel/sd-controlnet-canny"
     print(f"[*] Checking local cache for '{model_id}'...")
     
+    dtype = torch.float16 if torch.cuda.is_available() else torch.float32
+    # lllyasviel/sd-controlnet-canny does not have a fp16 variant on Hugging Face, so we must use None
+    variant = None
+    
     try:
-        from huggingface_hub import scan_cache_dir
-        cache_info = scan_cache_dir()
-        cached_repos = [repo.repo_id for repo in cache_info.repos]
-        if any(model_id in repo for repo in cached_repos):
-            print(f"[+] ControlNet Canny weights are already cached and 100% ready!")
-            print("="*70 + "\n")
-            return True
+        from diffusers import ControlNetModel
+        # Check cache robustly
+        ControlNetModel.from_pretrained(
+            model_id,
+            torch_dtype=dtype,
+            variant=variant,
+            low_cpu_mem_usage=True,
+            local_files_only=True
+        )
+        print(f"[+] ControlNet Canny weights are already cached and 100% ready!")
+        print("="*70 + "\n")
+        return True
     except Exception:
         pass
         
@@ -303,8 +319,10 @@ def check_and_download_controlnet() -> bool:
         from diffusers import ControlNetModel
         ControlNetModel.from_pretrained(
             model_id,
-            torch_dtype=torch.float32,
-            low_cpu_mem_usage=True
+            torch_dtype=dtype,
+            variant=variant,
+            low_cpu_mem_usage=True,
+            local_files_only=False
         )
         print(f"\n[+] Successfully downloaded and cached ControlNet Canny!")
         print("="*70 + "\n")
@@ -325,13 +343,12 @@ def check_and_download_depth_model() -> bool:
     print(f"[*] Checking local cache for '{model_id}'...")
     
     try:
-        from huggingface_hub import scan_cache_dir
-        cache_info = scan_cache_dir()
-        cached_repos = [repo.repo_id for repo in cache_info.repos]
-        if any(model_id in repo for repo in cached_repos):
-            print(f"[+] Depth Anything Small weights are already cached and 100% ready!")
-            print("="*70 + "\n")
-            return True
+        from transformers import pipeline
+        # Check cache robustly
+        pipeline("depth-estimation", model=model_id, device=-1, local_files_only=True)
+        print(f"[+] Depth Anything Small weights are already cached and 100% ready!")
+        print("="*70 + "\n")
+        return True
     except Exception:
         pass
         
@@ -341,7 +358,7 @@ def check_and_download_depth_model() -> bool:
     
     try:
         from transformers import pipeline
-        pipeline("depth-estimation", model=model_id, device=-1)
+        pipeline("depth-estimation", model=model_id, device=-1, local_files_only=False)
         print(f"\n[+] Successfully downloaded and cached Depth Anything Small!")
         print("="*70 + "\n")
         return True
